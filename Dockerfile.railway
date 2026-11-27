@@ -1,0 +1,24 @@
+# Single-image build for Railway: builds the frontend, then serves it
+# from the Gramps Web API image (which serves /app/static).
+# Upstream's Dockerfile expects a prebuilt dist/, which Railway doesn't have.
+
+FROM node:22 AS frontend
+WORKDIR /src
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+# Swap this for an image built from your gramps-web-api fork once you change the API
+FROM dmstraub/gramps-webapi:latest
+COPY --from=frontend /src/dist /app/static
+
+# All persistent state lives on the Railway volume mounted at /app/data
+ENV GRAMPSWEB_USER_DB_URI=sqlite:////app/data/users.sqlite \
+    GRAMPSWEB_SEARCH_INDEX_DB_URI=sqlite:////app/data/search_index.db \
+    GRAMPSWEB_MEDIA_BASE_DIR=/app/data/media \
+    GRAMPS_DATABASE_PATH=/app/data/grampsdb
+
+CMD mkdir -p /app/data/media /app/data/grampsdb \
+    && exec gunicorn -w ${GUNICORN_NUM_WORKERS:-2} -b 0.0.0.0:5000 gramps_webapi.wsgi:app \
+       --timeout ${GUNICORN_TIMEOUT:-120} --limit-request-line 8190 --preload
