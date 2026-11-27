@@ -1,0 +1,8 @@
+#!/bin/sh
+# Sourced by the nginx image's entrypoint before the templates are rendered:
+# use the container's own DNS server (Railway's internal DNS) as nginx resolver.
+ns=$(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf)
+case "$ns" in
+  *:*) ns="[$ns]" ;;
+esac
+export NAME_SERVER="$ns"
